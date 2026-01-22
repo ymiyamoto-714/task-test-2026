@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FastTask - 最速タスク管理</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f0f7ff;
+        }
+
+        .task-card {
+            transition: all 0.2s ease;
+        }
+
+        /* 重要度別のバッジカラー */
+        .badge-priority-3 { background-color: #fee2e2; color: #dc2626; border: 1px solid #fecaca; } /* 高: 赤 */
+        .badge-priority-2 { background-color: #ffedd5; color: #ea580c; border: 1px solid #fed7aa; } /* 中: オレンジ */
+        .badge-priority-1 { background-color: #fefce8; color: #ca8a04; border: 1px solid #fef3c7; } /* 低: 黄色 */
+
+        /* 種類別のバッジカラー */
+        .badge-type-process { background-color: #e0f2fe; color: #0284c7; border: 1px solid #bae6fd; } /* 処理: 水色 */
+        .badge-type-confirm { background-color: #fff7ed; color: #d97706; border: 1px solid #ffedd5; } /* 確認: オレンジ */
+
+        /* 当日ハイライト（カード全体） */
+        .is-today { background-color: #fef08a !important; border-color: #facc15 !important; border-width: 2px; }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #bfdbfe;
+            border-radius: 10px;
+        }
+
+        .btn-active {
+            background-color: #2563eb !important;
+            color: white !important;
+            border-color: #2563eb !important;
+        }
+
+        .title-input {
+            background: transparent;
+            border: none;
+            width: 100%;
+            font-weight: 600;
+            outline: none;
+            padding: 2px 0;
+            border-bottom: 1px dashed rgba(0,0,0,0.1);
+            color: #1e293b;
+        }
+        .title-input:focus {
+            border-bottom: 1px solid #2563eb;
+        }
+
+        .comment-input {
+            background: transparent;
+            border: none;
+            width: 100%;
+            font-size: 0.825rem;
+            outline: none;
+            padding: 1px 0;
+            color: #64748b;
+            border-bottom: 1px dashed transparent;
+        }
+        .comment-input:focus {
+            border-bottom: 1px dashed #cbd5e1;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-md mx-auto">
+        <!-- ヘッダー -->
+        <header class="mb-6 text-center">
+            <h1 class="text-2xl font-bold text-blue-800">FastTask</h1>
+            <p class="text-sm text-blue-600">3秒で登録、忘れる前に記録</p>
+        </header>
+
+        <!-- タスク入力セクション -->
+        <div class="bg-white rounded-2xl shadow-sm border border-blue-100 p-5 mb-6">
+            <div class="space-y-4">
+                <!-- タスク名入力 -->
+                <div>
+                    <input type="text" id="taskInput" placeholder="タスク名を入力..." 
+                        class="w-full px-4 py-3 rounded-xl border border-blue-50 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all text-gray-700 font-medium"
+                        onkeypress="if(event.key === 'Enter') addTask()">
+                </div>
+
+                <!-- コメント入力 -->
+                <div>
+                    <input type="text" id="taskCommentInput" placeholder="コメント・メモ（任意）" 
+                        class="w-full px-4 py-2 rounded-lg border border-blue-50 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all text-gray-500 text-sm"
+                        onkeypress="if(event.key === 'Enter') addTask()">
+                </div>
+                
+                <!-- 期日設定 -->
+                <div>
+                    <label class="block text-xs font-bold text-blue-800 mb-1 ml-1">期日を入力</label>
+                    <input type="date" id="taskDate" class="w-full px-3 py-2 rounded-lg border border-blue-50 text-sm text-gray-600 outline-none focus:border-blue-300">
+                </div>
+
+                <!-- 重要度選択 -->
+                <div>
+                    <label class="block text-xs font-bold text-blue-800 mb-2 ml-1">重要度</label>
+                    <div class="flex gap-2" id="priorityGroup">
+                        <button onclick="selectPriority(3)" data-value="3" class="priority-btn flex-1 py-2 text-xs font-bold rounded-lg border border-gray-100 bg-gray-50 text-gray-500 transition-all">高</button>
+                        <button onclick="selectPriority(2)" data-value="2" class="priority-btn flex-1 py-2 text-xs font-bold rounded-lg border border-gray-100 bg-gray-50 text-gray-500 transition-all">中</button>
+                        <button onclick="selectPriority(1)" data-value="1" class="priority-btn flex-1 py-2 text-xs font-bold rounded-lg border border-gray-100 bg-gray-50 text-gray-500 transition-all btn-active">低</button>
+                    </div>
+                </div>
+
+                <!-- 種類選択 -->
+                <div>
+                    <label class="block text-xs font-bold text-blue-800 mb-2 ml-1">種類</label>
+                    <div class="flex gap-2" id="typeGroup">
+                        <button onclick="selectType('確認')" data-value="確認" class="type-btn flex-1 py-2 text-xs font-bold rounded-lg border border-gray-100 bg-gray-50 text-gray-500 transition-all">確認</button>
+                        <button onclick="selectType('処理')" data-value="処理" class="type-btn flex-1 py-2 text-xs font-bold rounded-lg border border-gray-100 bg-gray-50 text-gray-500 transition-all btn-active">処理</button>
+                    </div>
+                </div>
+
+                <button onclick="addTask()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition-colors shadow-md mt-2">
+                    タスクを登録する
+                </button>
+            </div>
+        </div>
+
+        <!-- 検索バー -->
+        <div class="mb-4 relative">
+            <input type="text" id="searchInput" placeholder="タスクを検索..." oninput="renderTasks()"
+                class="w-full pl-10 pr-4 py-2 rounded-xl bg-white border border-blue-50 focus:ring-2 focus:ring-blue-300 outline-none text-sm transition-all shadow-sm">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+        </div>
+
+        <!-- フィルタータブ -->
+        <div class="flex bg-blue-100 p-1 rounded-xl mb-6">
+            <button onclick="setFilter('未完了')" id="tab-未完了" class="filter-tab flex-1 py-2 text-sm font-medium rounded-lg transition-all bg-white text-blue-700 shadow-sm">未完了</button>
+            <button onclick="setFilter('着手中')" id="tab-着手中" class="filter-tab flex-1 py-2 text-sm font-medium rounded-lg transition-all text-blue-600">着手中</button>
+            <button onclick="setFilter('完了')" id="tab-完了" class="filter-tab flex-1 py-2 text-sm font-medium rounded-lg transition-all text-blue-600">完了</button>
+        </div>
+
+        <!-- タスクリスト表示エリア -->
+        <div id="taskList" class="space-y-3 pb-20"></div>
+
+        <div id="emptyMessage" class="hidden text-center py-10">
+            <p class="text-blue-400 text-sm">タスクはありません</p>
+        </div>
+    </div>
+
+    <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-gray-800 text-white px-4 py-2 rounded-full text-sm opacity-0 transition-opacity pointer-events-none z-50">
+        メッセージ
+    </div>
+
+    <script>
+        let tasks = JSON.parse(localStorage.getItem('fasttask_data')) || [];
+        let currentFilter = '未完了';
+        let selectedPriority = 1;
+        let selectedType = '処理';
+
+        window.onload = () => {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('taskDate').value = today;
+            cleanupOldTasks(); // 1ヶ月以上前の完了タスクを削除
+            renderTasks();
+        };
+
+        // 30日以上経過した完了タスクを削除
+        function cleanupOldTasks() {
+            const thirtyDaysAgo = Date.now() - (30 * 24 * 60 * 60 * 1000);
+            const originalCount = tasks.length;
+            
+            tasks = tasks.filter(t => {
+                if (t.status === '完了' && t.completedAt) {
+                    return new Date(t.completedAt).getTime() > thirtyDaysAgo;
+                }
+                return true;
+            });
+
+            if (tasks.length !== originalCount) {
+                saveData();
+            }
+        }
+
+        function selectPriority(val) {
+            selectedPriority = val;
+            document.querySelectorAll('.priority-btn').forEach(btn => {
+                btn.classList.toggle('btn-active', parseInt(btn.dataset.value) === val);
+            });
+        }
+
+        function selectType(val) {
+            selectedType = val;
+            document.querySelectorAll('.type-btn').forEach(btn => {
+                btn.classList.toggle('btn-active', btn.dataset.value === val);
+            });
+        }
+
+        function addTask() {
+            const input = document.getElementById('taskInput');
+            const commentInput = document.getElementById('taskCommentInput');
+            const date = document.getElementById('taskDate').value;
+
+            if (!input.value.trim()) {
+                showToast("タスク名を入力してください");
+                return;
+            }
+
+            const newTask = {
+                id: Date.now(),
+                title: input.value,
+                comment: commentInput.value,
+                date: date,
+                priority: selectedPriority,
+                type: selectedType,
+                status: '未完了',
+                createdAt: new Date().toISOString(),
+                completedAt: null
+            };
+
+            tasks.unshift(newTask);
+            saveData();
+            input.value = '';
+            commentInput.value = '';
+            showToast("タスクを登録しました");
+            renderTasks();
+        }
+
+        function updateTaskTitle(id, newTitle) {
+            tasks = tasks.map(t => t.id === id ? { ...t, title: newTitle } : t);
+            saveData();
+        }
+
+        function updateTaskComment(id, newComment) {
+            tasks = tasks.map(t => t.id === id ? { ...t, comment: newComment } : t);
+            saveData();
+        }
+
+        function updateStatus(id, newStatus) {
+            tasks = tasks.map(t => {
+                if (t.id === id) {
+                    return { 
+                        ...t, 
+                        status: newStatus,
+                        completedAt: newStatus === '完了' ? new Date().toISOString() : null
+                    };
+                }
+                return t;
+            });
+            saveData();
+            renderTasks();
+            if (newStatus === '完了') showToast("タスクを完了しました");
+        }
+
+        function deleteTask(id) {
+            tasks = tasks.filter(t => t.id !== id);
+            saveData();
+            renderTasks();
+            showToast("削除しました");
+        }
+
+        function setFilter(filter) {
+            currentFilter = filter;
+            document.querySelectorAll('.filter-tab').forEach(tab => {
+                tab.classList.remove('bg-white', 'text-blue-700', 'shadow-sm');
+                tab.classList.add('text-blue-600');
+            });
+            const activeTab = document.getElementById(`tab-${filter}`);
+            activeTab.classList.add('bg-white', 'text-blue-700', 'shadow-sm');
+            activeTab.classList.remove('text-blue-600');
+            renderTasks();
+        }
+
+        function saveData() {
+            localStorage.setItem('fasttask_data', JSON.stringify(tasks));
+        }
+
+        function renderTasks() {
+            const listContainer = document.getElementById('taskList');
+            const emptyMessage = document.getElementById('emptyMessage');
+            const searchQuery = document.getElementById('searchInput').value.toLowerCase();
+            const todayStr = new Date().toISOString().split('T')[0];
+            
+            listContainer.innerHTML = '';
+            
+            // フィルタリング
+            let filteredTasks = tasks.filter(t => t.status === currentFilter);
+            
+            // 検索による絞り込み
+            if (searchQuery) {
+                filteredTasks = filteredTasks.filter(t => 
+                    t.title.toLowerCase().includes(searchQuery) || 
+                    (t.comment && t.comment.toLowerCase().includes(searchQuery))
+                );
+            }
+
+            if (filteredTasks.length === 0) {
+                emptyMessage.classList.remove('hidden');
+            } else {
+                emptyMessage.classList.add('hidden');
+                
+                filteredTasks.forEach(task => {
+                    const isToday = task.date === todayStr;
+                    const card = document.createElement('div');
+                    card.className = `task-card bg-white p-4 rounded-xl shadow-sm border border-blue-50 ${isToday ? 'is-today' : ''}`;
+                    
+                    const priorityText = task.priority === 3 ? '高' : task.priority === 2 ? '中' : '低';
+                    const typeClass = task.type === '確認' ? 'badge-type-confirm' : 'badge-type-process';
+                    
+                    // 完了日のフォーマット
+                    let completedDateInfo = '';
+                    if (task.status === '完了' && task.completedAt) {
+                        const date = new Date(task.completedAt);
+                        completedDateInfo = `<span class="text-[10px] px-2 py-0.5 rounded-md bg-green-50 text-green-600 border border-green-100 font-bold">完了日: ${date.toLocaleDateString()}</span>`;
+                    }
+
+                    card.innerHTML = `
+                        <div class="flex justify-between items-start mb-3">
+                            <div class="flex-1 mr-2">
+                                <input type="text" value="${escapeHtml(task.title)}" 
+                                    class="title-input" 
+                                    onblur="updateTaskTitle(${task.id}, this.value)"
+                                    onkeypress="if(event.key === 'Enter') this.blur()">
+                                
+                                <input type="text" value="${escapeHtml(task.comment || '')}" 
+                                    class="comment-input mt-1" 
+                                    placeholder="コメントを追加..."
+                                    onblur="updateTaskComment(${task.id}, this.value)"
+                                    onkeypress="if(event.key === 'Enter') this.blur()">
+
+                                <div class="flex flex-wrap gap-2 mt-3">
+                                    ${isToday && task.status !== '完了' ? '<span class="text-[10px] px-2 py-0.5 rounded-md bg-red-600 text-white font-bold shadow-sm">本日</span>' : ''}
+                                    ${completedDateInfo}
+                                    <span class="text-[10px] px-2 py-0.5 rounded-md font-bold ${typeClass}">${task.type}</span>
+                                    <span class="text-[10px] px-2 py-0.5 rounded-md bg-gray-100 text-gray-500 border border-gray-200">期限: ${task.date}</span>
+                                    <span class="text-[10px] px-2 py-0.5 rounded-md font-bold badge-priority-${task.priority}">重要度: ${priorityText}</span>
+                                </div>
+                            </div>
+                            <button onclick="deleteTask(${task.id})" class="text-gray-300 hover:text-red-400 transition-all">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 mt-4">
+                            ${['未完了', '着手中', '完了'].map(s => `
+                                <button onclick="updateStatus(${task.id}, '${s}')" 
+                                    class="py-1.5 text-[11px] font-bold rounded-lg border transition-all ${task.status === s ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-gray-400 border-gray-100 hover:border-blue-200'}">
+                                    ${s}
+                                </button>
+                            `).join('')}
+                        </div>
+                    `;
+                    listContainer.appendChild(card);
+                });
+            }
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.style.opacity = '1';
+            setTimeout(() => {
+                toast.style.opacity = '0';
+            }, 2000);
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
